@@ -3405,5 +3405,244 @@
         ],
         "execution_status": "NOT_EXECUTED",
         "key_confirmation": "NOT_PERFORMED"
+    },
+    {
+        "timestamp": "2026-11-17T08:39:41.769697+00:00",
+        "scenario": "SCENARIO 1: POLICY-DRIVEN NEGOTIATION",
+        "client_capabilities": [
+            "X25519",
+            "ML-KEM-768",
+            "HYBRID-X25519-MLKEM768"
+        ],
+        "server_capabilities": [
+            "X25519",
+            "HYBRID-X25519-MLKEM768"
+        ],
+        "policy": {
+            "mode": "CLASSICAL_ONLY",
+            "allowed": [
+                "X25519"
+            ],
+            "preference": [
+                "X25519"
+            ]
+        },
+        "negotiation_status": "SUCCESS",
+        "selected_algorithm": "X25519",
+        "common_algorithms": [
+            "HYBRID-X25519-MLKEM768",
+            "X25519"
+        ],
+        "eligible_algorithms": [
+            "X25519"
+        ],
+        "decision_reason": "Selected highest-priority mutually supported algorithm permitted by policy.",
+        "audit": [
+            {
+                "algorithm": "X25519",
+                "decision": "ELIGIBLE",
+                "reason": "Mutually supported and permitted by policy."
+            },
+            {
+                "algorithm": "HYBRID-X25519-MLKEM768",
+                "decision": "REJECTED",
+                "reason": "Not permitted by the active security policy."
+            }
+        ],
+        "execution_status": "SUCCESS",
+        "key_confirmation": "SUCCESS"
+    },
+    {
+        "timestamp": "2026-11-17T08:39:47.736541+00:00",
+        "scenario": "SCENARIO 2A: DYNAMIC PREFERENCE \u2014 ML-KEM FIRST",
+        "client_capabilities": [
+            "X25519",
+            "ML-KEM-768"
+        ],
+        "server_capabilities": [
+            "X25519",
+            "ML-KEM-768"
+        ],
+        "policy": {
+            "mode": "CLASSICAL_ONLY",
+            "allowed": [
+                "X25519"
+            ],
+            "preference": [
+                "X25519"
+            ]
+        },
+        "negotiation_status": "SUCCESS",
+        "selected_algorithm": "X25519",
+        "common_algorithms": [
+            "ML-KEM-768",
+            "X25519"
+        ],
+        "eligible_algorithms": [
+            "X25519"
+        ],
+        "decision_reason": "Selected highest-priority mutually supported algorithm permitted by policy.",
+        "audit": [
+            {
+                "algorithm": "X25519",
+                "decision": "ELIGIBLE",
+                "reason": "Mutually supported and permitted by policy."
+            },
+            {
+                "algorithm": "ML-KEM-768",
+                "decision": "REJECTED",
+                "reason": "Not permitted by the active security policy."
+            }
+        ],
+        "execution_status": "SUCCESS",
+        "key_confirmation": "SUCCESS"
+    },
+    {
+        "timestamp": "2026-11-17T08:39:59.117401+00:00",
+        "scenario": "SCENARIO 2B: DYNAMIC PREFERENCE \u2014 X25519 FIRST",
+        "client_capabilities": [
+            "X25519",
+            "ML-KEM-768"
+        ],
+        "server_capabilities": [
+            "X25519",
+            "ML-KEM-768"
+        ],
+        "policy": {
+            "mode": "PQC_PREFERRED",
+            "allowed": [
+                "X25519",
+                "ML-KEM-768",
+                "HYBRID-X25519-MLKEM768"
+            ],
+            "preference": [
+                "X25519",
+                "ML-KEM-768",
+                "HYBRID-X25519-MLKEM768"
+            ]
+        },
+        "negotiation_status": "SUCCESS",
+        "selected_algorithm": "X25519",
+        "common_algorithms": [
+            "ML-KEM-768",
+            "X25519"
+        ],
+        "eligible_algorithms": [
+            "ML-KEM-768",
+            "X25519"
+        ],
+        "decision_reason": "Selected highest-priority mutually supported algorithm permitted by policy.",
+        "audit": [
+            {
+                "algorithm": "X25519",
+                "decision": "ELIGIBLE",
+                "reason": "Mutually supported and permitted by policy."
+            },
+            {
+                "algorithm": "ML-KEM-768",
+                "decision": "NOT_SELECTED",
+                "reason": "Eligible, but a higher-priority algorithm was selected."
+            },
+            {
+                "algorithm": "HYBRID-X25519-MLKEM768",
+                "decision": "REJECTED",
+                "reason": "Not supported by both peers."
+            }
+        ],
+        "execution_status": "SUCCESS",
+        "key_confirmation": "SUCCESS"
+    },
+    {
+        "timestamp": "2026-11-17T08:39:59.303244+00:00",
+        "scenario": "SCENARIO 3: CLASSICAL COMPATIBILITY TEST",
+        "client_capabilities": [
+            "X25519",
+            "ML-KEM-768"
+        ],
+        "server_capabilities": [
+            "X25519"
+        ],
+        "policy": {
+            "mode": "PQC_PREFERRED",
+            "allowed": [
+                "X25519",
+                "ML-KEM-768",
+                "HYBRID-X25519-MLKEM768"
+            ],
+            "preference": [
+                "X25519",
+                "ML-KEM-768",
+                "HYBRID-X25519-MLKEM768"
+            ]
+        },
+        "negotiation_status": "SUCCESS",
+        "selected_algorithm": "X25519",
+        "common_algorithms": [
+            "X25519"
+        ],
+        "eligible_algorithms": [
+            "X25519"
+        ],
+        "decision_reason": "Selected highest-priority mutually supported algorithm permitted by policy.",
+        "audit": [
+            {
+                "algorithm": "X25519",
+                "decision": "ELIGIBLE",
+                "reason": "Mutually supported and permitted by policy."
+            },
+            {
+                "algorithm": "ML-KEM-768",
+                "decision": "REJECTED",
+                "reason": "Not supported by both peers."
+            },
+            {
+                "algorithm": "HYBRID-X25519-MLKEM768",
+                "decision": "REJECTED",
+                "reason": "Not supported by both peers."
+            }
+        ],
+        "execution_status": "SUCCESS",
+        "key_confirmation": "SUCCESS"
+    },
+    {
+        "timestamp": "2026-11-17T08:39:59.473465+00:00",
+        "scenario": "SCENARIO 4: HYBRID REQUIRED \u2014 NEGOTIATION REJECTION",
+        "client_capabilities": [
+            "X25519",
+            "HYBRID-X25519-MLKEM768"
+        ],
+        "server_capabilities": [
+            "X25519"
+        ],
+        "policy": {
+            "mode": "HYBRID_REQUIRED",
+            "allowed": [
+                "HYBRID-X25519-MLKEM768"
+            ],
+            "preference": [
+                "HYBRID-X25519-MLKEM768"
+            ]
+        },
+        "negotiation_status": "REJECTED",
+        "selected_algorithm": null,
+        "common_algorithms": [
+            "X25519"
+        ],
+        "eligible_algorithms": [],
+        "decision_reason": "No mutually supported algorithm satisfies the active security policy.",
+        "audit": [
+            {
+                "algorithm": "HYBRID-X25519-MLKEM768",
+                "decision": "REJECTED",
+                "reason": "Not supported by both peers."
+            },
+            {
+                "algorithm": "X25519",
+                "decision": "REJECTED",
+                "reason": "Not permitted by the active security policy."
+            }
+        ],
+        "execution_status": "NOT_EXECUTED",
+        "key_confirmation": "NOT_PERFORMED"
     }
 ]

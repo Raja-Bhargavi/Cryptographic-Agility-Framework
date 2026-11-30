@@ -9,6 +9,7 @@ import secrets
 import socket
 
 from core.negotiation import negotiate
+from core.policy_engine import load_policy
 from providers.classical import server_respond as classical_server_respond
 from providers.pqc import PQCProvider
 from providers.hybrid import HybridProvider
@@ -56,12 +57,14 @@ def compute_transcript_hash(*messages):
 
     return hashlib.sha256(transcript).digest()
 
-def handle_request(request, server_capabilities):
-    """Negotiate an algorithm based on peer capabilities and policy."""
+def handle_request(request, server_capabilities, server_policy):
+    """Negotiate using independent client and server security policies."""
+
     result = negotiate(
         request["client_capabilities"],
         server_capabilities,
         request["policy"],
+        server_policy,
     )
 
     return {
@@ -132,7 +135,19 @@ def execute_server_operation(algorithm, client_message):
     return response, session_key
 
 
-def run_server_once(host, port, server_capabilities):
+def run_server_once(
+    host,
+    port,
+    server_capabilities,
+    server_policy=None,
+):
+    """Accept one client, negotiate, execute and confirm key agreement."""
+
+    # Load the server's independent policy if one was not supplied.
+    if server_policy is None:
+        server_policy = load_policy(
+            "config/server_crypto_policy.json"
+        )
     """Accept one client, negotiate, execute and confirm key agreement."""
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
@@ -239,6 +254,7 @@ def run_server_once(host, port, server_capabilities):
                 negotiation = handle_request(
                     request,
                     server_capabilities,
+                    server_policy,
                 )
 
                 send_message(file, negotiation)
