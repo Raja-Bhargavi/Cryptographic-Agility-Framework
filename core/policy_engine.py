@@ -1,20 +1,19 @@
-
 """Security policy definitions, validation and configuration loading."""
 
 import json
 from pathlib import Path
 
+from core.algorithm_registry import (
+    get_algorithm,
+    list_key_establishment_algorithms,
+)
+
 
 VALID_MODES = {
     "CLASSICAL_ONLY",
     "PQC_PREFERRED",
+    "PQC_ONLY",
     "HYBRID_REQUIRED",
-}
-
-SUPPORTED_ALGORITHMS = {
-    "X25519",
-    "ML-KEM-768",
-    "HYBRID-X25519-MLKEM768",
 }
 
 
@@ -23,7 +22,7 @@ class PolicyError(ValueError):
 
 
 def validate_policy(policy):
-    """Validate the structure and security rules of a policy."""
+    """Validate policy structure and security restrictions."""
 
     if not isinstance(policy, dict):
         raise PolicyError("Policy must be a dictionary")
@@ -36,7 +35,6 @@ def validate_policy(policy):
             f"Missing policy fields: {sorted(missing)}"
         )
 
-    # Validate the mode's type before checking its value.
     if not isinstance(policy["mode"], str):
         raise PolicyError("'mode' must be a string")
 
@@ -62,7 +60,14 @@ def validate_policy(policy):
     if len(policy["preference"]) != len(set(policy["preference"])):
         raise PolicyError("Duplicate algorithms in preference list")
 
-    unknown = set(policy["allowed"]) - SUPPORTED_ALGORITHMS
+    # Obtain supported mechanisms dynamically from the registry.
+    supported_algorithms = set(
+        list_key_establishment_algorithms(
+            implemented_only=True
+        )
+    )
+
+    unknown = set(policy["allowed"]) - supported_algorithms
 
     if unknown:
         raise PolicyError(
@@ -82,41 +87,34 @@ def validate_policy(policy):
     if not policy["preference"]:
         raise PolicyError("'preference' cannot be empty")
 
-    # CLASSICAL_ONLY must not permit PQC or hybrid algorithms.
-    if policy["mode"] == "CLASSICAL_ONLY":
-        if any(
-            a.startswith("ML-KEM") or a.startswith("HYBRID")
-            for a in policy["allowed"]
-        ):
-            raise PolicyError(
-                "CLASSICAL_ONLY policy cannot allow PQC or hybrid mechanisms"
-            )
+    # Validate algorithm categories using registry metadata.
+    required_family = {
+        "CLASSICAL_ONLY": "classical",
+        "PQC_ONLY": "pqc",
+        "HYBRID_REQUIRED": "hybrid",
+    }.get(policy["mode"])
 
-    # HYBRID_REQUIRED must not permit classical or standalone PQC fallback.
-    if policy["mode"] == "HYBRID_REQUIRED":
-        if not any(
-            a.startswith("HYBRID")
-            for a in policy["allowed"]
-        ):
-            raise PolicyError(
-                "HYBRID_REQUIRED policy must allow a hybrid mechanism"
-            )
+    if required_family is not None:
 
-        if any(
-            not a.startswith("HYBRID")
-            for a in policy["allowed"]
-        ):
-            raise PolicyError(
-                "HYBRID_REQUIRED policy cannot allow classical or standalone PQC fallback"
-            )
+        for algorithm in policy["allowed"]:
+
+            metadata = get_algorithm(algorithm)
+
+            if metadata["family"] != required_family:
+
+                raise PolicyError(
+                    f"{policy['mode']} policy cannot allow "
+                    f"{algorithm}"
+                )
 
     return True
 
 
 def make_policy(mode="PQC_PREFERRED"):
-    """Return a fresh policy dictionary for a demonstration mode."""
+    """Return a fresh policy dictionary."""
 
     if mode == "CLASSICAL_ONLY":
+
         policy = {
             "mode": mode,
             "allowed": ["X25519"],
@@ -124,6 +122,7 @@ def make_policy(mode="PQC_PREFERRED"):
         }
 
     elif mode == "PQC_PREFERRED":
+
         policy = {
             "mode": mode,
             "allowed": [
@@ -138,7 +137,21 @@ def make_policy(mode="PQC_PREFERRED"):
             ],
         }
 
+    elif mode == "PQC_ONLY":
+
+        algorithms = list_key_establishment_algorithms(
+            implemented_only=True,
+            family="pqc",
+        )
+
+        policy = {
+            "mode": mode,
+            "allowed": algorithms,
+            "preference": algorithms.copy(),
+        }
+
     elif mode == "HYBRID_REQUIRED":
+
         policy = {
             "mode": mode,
             "allowed": ["HYBRID-X25519-MLKEM768"],
@@ -146,9 +159,11 @@ def make_policy(mode="PQC_PREFERRED"):
         }
 
     else:
+
         raise PolicyError(f"Unknown mode: {mode}")
 
     validate_policy(policy)
+
     return policy
 
 
@@ -158,25 +173,28 @@ def load_policy(config_path):
     path = Path(config_path)
 
     try:
+
         with path.open("r", encoding="utf-8") as file:
             policy = json.load(file)
 
     except FileNotFoundError as exc:
+
         raise PolicyError(
             f"Policy configuration not found: {path}"
         ) from exc
 
     except json.JSONDecodeError as exc:
+
         raise PolicyError(
             f"Invalid JSON policy configuration: {exc}"
         ) from exc
 
     except OSError as exc:
+
         raise PolicyError(
             f"Unable to read policy configuration: {exc}"
         ) from exc
 
-    # Also verifies that the JSON root is a valid policy dictionary.
     validate_policy(policy)
 
     return policy

@@ -1,0 +1,9 @@
+{
+    "mode": "PQC_ONLY",
+    "allowed": [
+        "ML-KEM-768"
+    ],
+    "preference": [
+        "ML-KEM-768"
+    ]
+}
