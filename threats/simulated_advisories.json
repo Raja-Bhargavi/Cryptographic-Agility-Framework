@@ -1,0 +1,47 @@
+[
+    {
+        "event_id": "SIM-001",
+        "event_type": "ALGORITHM_DEPRECATION",
+        "severity": "CRITICAL",
+        "source": "SIMULATED_ADVISORY",
+        "description": "Experimental prohibition of X25519",
+        "target_type": "ALGORITHM",
+        "target": "X25519"
+    },
+    {
+        "event_id": "SIM-002",
+        "event_type": "ALGORITHM_VULNERABILITY",
+        "severity": "HIGH",
+        "source": "SIMULATED_ADVISORY",
+        "description": "Experimental vulnerability affecting ML-KEM-768",
+        "target_type": "ALGORITHM",
+        "target": "ML-KEM-768"
+    },
+    {
+        "event_id": "SIM-003",
+        "event_type": "ADMIN_PROHIBITION",
+        "severity": "CRITICAL",
+        "source": "SIMULATED_ADMIN",
+        "description": "Experimental prohibition of the ML-KEM family",
+        "target_type": "ALGORITHM_FAMILY",
+        "target": "ML-KEM"
+    },
+    {
+        "event_id": "SIM-004",
+        "event_type": "LIBRARY_VULNERABILITY",
+        "severity": "CRITICAL",
+        "source": "SIMULATED_ADVISORY",
+        "description": "Experimental vulnerability affecting the liboqs provider",
+        "target_type": "PROVIDER",
+        "target": "liboqs"
+    },
+    {
+        "event_id": "SIM-005",
+        "event_type": "QUANTUM_RISK",
+        "severity": "HIGH",
+        "source": "SIMULATED_ADVISORY",
+        "description": "Experimental warning about quantum risk to classical cryptography",
+        "target_type": "ALGORITHM_FAMILY",
+        "target": "ECDH"
+    }
+]

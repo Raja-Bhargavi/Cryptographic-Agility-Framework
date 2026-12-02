@@ -1,0 +1,21 @@
+{
+    "policy_version": 1,
+    "external_blocking_severities": [
+        "HIGH",
+        "CRITICAL"
+    ],
+    "external_blocking_events": [
+        "ALGORITHM_DEPRECATION",
+        "ALGORITHM_VULNERABILITY",
+        "LIBRARY_VULNERABILITY",
+        "ADMIN_PROHIBITION"
+    ],
+    "require_authorized_external_events": true,
+    "block_dependent_hybrid_algorithms": true,
+    "preserve_original_security_mode": true,
+    "allow_automatic_downgrade": false,
+    "reject_when_no_alternative": true,
+    "migration_scope": "NEW_CONNECTIONS",
+    "internal_threat_response": "REJECT_CONNECTION",
+    "quantum_risk_response": "ALERT_AND_REVIEW_POLICY"
+}
