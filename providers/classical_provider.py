@@ -49,14 +49,10 @@ class ClassicalProvider(BaseProvider):
             return x448.X448PrivateKey.generate()
 
         if self.algorithm == "ECDH-P256":
-            return ec.generate_private_key(
-                ec.SECP256R1()
-            )
+            return ec.generate_private_key(ec.SECP256R1())
 
         if self.algorithm == "ECDH-P384":
-            return ec.generate_private_key(
-                ec.SECP384R1()
-            )
+            return ec.generate_private_key(ec.SECP384R1())
 
         raise ValueError("Unsupported algorithm")
 
@@ -82,6 +78,9 @@ class ClassicalProvider(BaseProvider):
             "ECDH-P256": 65,
             "ECDH-P384": 97,
         }
+
+        if not isinstance(public_bytes, bytes):
+            raise ValueError("Public key must be bytes")
 
         if len(public_bytes) != expected_lengths[self.algorithm]:
             raise ValueError(
@@ -128,7 +127,6 @@ class ClassicalProvider(BaseProvider):
 
     def _derive_key(self, raw_secret):
 
-        # Preserve the original X25519 derivation.
         if self.algorithm == "X25519":
             info = b"crypto-agility-demo-v1"
 
@@ -190,6 +188,5 @@ class ClassicalProvider(BaseProvider):
         return self._derive_key(raw_secret)
 
     def cleanup(self, client_state):
-        # Python-managed classical key objects have no explicit
-        # provider close operation. The caller must drop references.
+        # Classical key objects are managed by Python.
         pass
