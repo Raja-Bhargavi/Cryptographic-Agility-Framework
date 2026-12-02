@@ -10,26 +10,45 @@ import oqs
 
 class PQCProvider:
     name = "liboqs PQC Provider"
+    SUPPORTED_ALGORITHMS = (
+        "ML-KEM-512",
+        "ML-KEM-768",
+        "ML-KEM-1024",
+        "FrodoKEM-976-AES",
+    )
 
     def __init__(self, algorithm="ML-KEM-768"):
+
         self.algorithm = algorithm
+
+        if algorithm not in self.SUPPORTED_ALGORITHMS:
+            raise ValueError(
+                f"Unsupported PQC algorithm: {algorithm}"
+            )
 
         if algorithm not in oqs.get_enabled_kem_mechanisms():
             raise ValueError(
-                f"{algorithm} is not available in the installed liboqs build"
-            )
+                f"{algorithm} is not available in "
+                "the installed liboqs build"
+        )
 
-        # Private-key contexts remain local to the client.
         self._key_contexts = {}
 
     def supported_algorithms(self):
-        return ["ML-KEM-768"]
+
+        available = set(
+            oqs.get_enabled_kem_mechanisms()
+        )
+
+        return [
+            algorithm
+            for algorithm in self.SUPPORTED_ALGORITHMS
+            if algorithm in available
+        ]
 
     def is_implemented(self, algorithm):
-        return (
-            algorithm == "ML-KEM-768"
-            and algorithm in oqs.get_enabled_kem_mechanisms()
-        )
+
+        return algorithm in self.supported_algorithms()
 
     def generate_keypair(self):
         """Generate a key pair and retain its private-key context."""
