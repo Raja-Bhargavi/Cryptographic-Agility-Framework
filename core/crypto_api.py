@@ -8,6 +8,10 @@ from providers.classical import x25519_shared_secret
 from providers.pqc import PQCProvider
 from providers.hybrid import HybridProvider
 
+import hmac
+
+from core.provider_manager import get_provider
+
 
 class CryptoAPI:
     """Stable interface between applications and crypto providers."""
@@ -21,12 +25,19 @@ class CryptoAPI:
     # 1. Algorithm negotiation
     # -------------------------------------------------
 
-    def negotiate(self, client_capabilities, server_capabilities, policy):
-        """Select an algorithm according to capabilities and policy."""
+    def negotiate(
+        self,
+        client_capabilities,
+        server_capabilities,
+        policy,
+        server_policy=None,
+    ):
+
         return negotiate(
             client_capabilities,
             server_capabilities,
-            policy
+            policy,
+            server_policy,
         )
 
     # -------------------------------------------------
@@ -149,18 +160,19 @@ class CryptoAPI:
         client_capabilities,
         server_capabilities,
         policy,
+        server_policy=None,
     ):
-        """Negotiate an algorithm and execute the selected key establishment."""
+        """Negotiate and execute a local two-peer key establishment."""
 
-        # 1. Negotiate the algorithm.
         negotiation_result = self.negotiate(
             client_capabilities,
             server_capabilities,
             policy,
+            server_policy,
         )
 
-        # 2. Stop if negotiation is rejected.
         if negotiation_result["status"] != "SUCCESS":
+
             return {
                 "status": "REJECTED",
                 "negotiation": negotiation_result,
@@ -169,72 +181,65 @@ class CryptoAPI:
 
         selected = negotiation_result["selected_algorithm"]
 
-        # 3. Verify that the selected algorithm is implemented.
-        algorithm_info = self.algorithm_info(selected)
+        metadata = self.algorithm_info(selected)
 
-        if algorithm_info["implementation"] != "implemented":
+        if metadata["implementation"] != "implemented":
+
             return {
                 "status": "EXECUTION_REJECTED",
                 "negotiation": negotiation_result,
                 "reason": f"{selected} is not implemented.",
             }
 
-        # 4. Execute the selected cryptographic mechanism.
-        if selected == "X25519":
-            result = self.establish_classical_secret()
+        client_provider = None
+        client_state = None
 
-            client_key = result["client_key"]
-            server_key = result["server_key"]
+        try:
 
-        elif selected == "ML-KEM-768":
-            public_key, key_handle = self.generate_pqc_keypair()
+            client_provider = get_provider(selected)
+            server_provider = get_provider(selected)
 
-            try:
-                ciphertext, server_key = (
-                    self.encapsulate_pqc_secret(public_key)
-                )
-
-                client_key = self.decapsulate_pqc_secret(
-                    ciphertext,
-                    key_handle,
-                )
-            finally:
-                self.close_pqc_keypair(key_handle)
-
-        elif selected == "HYBRID-X25519-MLKEM768":
-            client_share, client_state = self.start_hybrid_exchange()
-
-            server_response, server_key = (
-                self.respond_to_hybrid_exchange(client_share)
+            client_share, client_state = (
+                client_provider.client_start()
             )
 
-            client_key = self.finish_hybrid_exchange(
+            server_response, server_key = (
+                server_provider.server_respond(client_share)
+            )
+
+            client_key = client_provider.client_finish(
                 server_response,
                 client_state,
             )
 
-        else:
+            if not hmac.compare_digest(client_key, server_key):
+
+                return {
+                    "status": "EXECUTION_FAILED",
+                    "negotiation": negotiation_result,
+                    "reason": "Derived keys do not match.",
+                }
+
             return {
-                "status": "EXECUTION_REJECTED",
+                "status": "SUCCESS",
+                "selected_algorithm": selected,
                 "negotiation": negotiation_result,
-                "reason": f"No execution handler exists for {selected}.",
+                "execution": "SUCCESS",
+                "key_length": len(client_key),
+                "keys_match": True,
+                "session_key": client_key,
             }
 
-        # 5. Verify that both parties derived the same key.
-        if client_key != server_key:
+        except (ValueError, RuntimeError, TypeError, KeyError):
+
             return {
                 "status": "EXECUTION_FAILED",
                 "negotiation": negotiation_result,
-                "reason": "Client and server derived different keys.",
+                "reason": "Provider execution failed.",
             }
 
-        # 6. Return the session establishment result.
-        return {
-            "status": "SUCCESS",
-            "selected_algorithm": selected,
-            "negotiation": negotiation_result,
-            "execution": "SUCCESS",
-            "key_length": len(client_key),
-            "keys_match": True,
-            "session_key": client_key,
-        }
+        finally:
+
+            if client_provider is not None:
+                if client_state is not None:
+                    client_provider.cleanup(client_state)

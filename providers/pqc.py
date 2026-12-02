@@ -69,6 +69,11 @@ class PQCProvider:
     def encapsulate(self, public_key):
         """Generate a ciphertext and shared secret using a public key."""
 
+        self._validate_binary_input(
+            public_key,
+            "length_public_key",
+        )
+
         with oqs.KeyEncapsulation(self.algorithm) as kem:
             ciphertext, shared_secret = kem.encap_secret(public_key)
 
@@ -76,6 +81,11 @@ class PQCProvider:
 
     def decapsulate(self, ciphertext, key_handle):
         """Recover the shared secret using the recipient's private key."""
+
+        self._validate_binary_input(
+            ciphertext,
+            "length_ciphertext",
+        )
 
         if key_handle not in self._key_contexts:
             raise ValueError("Invalid or expired private-key handle")
@@ -119,3 +129,31 @@ class PQCProvider:
             return self.decapsulate(ciphertext, key_handle)
         finally:
             self.close_keypair(key_handle)
+
+    def _validate_binary_input(self, value, length_field):
+
+        if not isinstance(value, bytes):
+            raise ValueError("Cryptographic input must be bytes")
+
+        with oqs.KeyEncapsulation(self.algorithm) as kem:
+            expected_length = kem.details[length_field]
+
+        if len(value) != expected_length:
+            raise ValueError(
+                f"Invalid {length_field} for {self.algorithm}: "
+                f"expected {expected_length}, got {len(value)}"
+            )
+
+    def _validate_binary_input(self, value, length_field):
+
+        if not isinstance(value, bytes):
+            raise ValueError("Cryptographic input must be bytes")
+
+        with oqs.KeyEncapsulation(self.algorithm) as kem:
+            expected_length = kem.details[length_field]
+
+        if len(value) != expected_length:
+            raise ValueError(
+                f"Invalid {length_field} for {self.algorithm}: "
+                f"expected {expected_length}, got {len(value)}"
+            )

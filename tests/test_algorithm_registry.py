@@ -113,7 +113,7 @@ def test_pqc_only_rejects_classical():
         validate_policy(policy)
 
 
-def test_unimplemented_algorithm_rejected():
+def test_newly_implemented_algorithm_accepted():
 
     policy = {
         "mode": "CLASSICAL_ONLY",
@@ -121,8 +121,7 @@ def test_unimplemented_algorithm_rejected():
         "preference": ["X448"],
     }
 
-    with pytest.raises(PolicyError):
-        validate_policy(policy)
+    assert validate_policy(policy)
 
 
 def test_signature_not_used_for_key_establishment():

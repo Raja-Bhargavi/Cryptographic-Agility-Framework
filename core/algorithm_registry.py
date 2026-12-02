@@ -44,6 +44,7 @@ ALGORITHM_REGISTRY = {
         "classical",
         "key_establishment",
         "cryptography",
+        implemented=True,
         algorithm_family="X448",
     ),
 
@@ -51,6 +52,7 @@ ALGORITHM_REGISTRY = {
         "classical",
         "key_establishment",
         "cryptography",
+        implemented=True,
         algorithm_family="ECDH",
     ),
 
@@ -58,6 +60,7 @@ ALGORITHM_REGISTRY = {
         "classical",
         "key_establishment",
         "cryptography",
+        implemented=True,
         algorithm_family="ECDH",
     ),
 
@@ -67,6 +70,7 @@ ALGORITHM_REGISTRY = {
         "pqc",
         "key_encapsulation",
         "liboqs",
+        implemented=True,
         algorithm_family="ML-KEM",
     ),
 
@@ -82,6 +86,7 @@ ALGORITHM_REGISTRY = {
         "pqc",
         "key_encapsulation",
         "liboqs",
+        implemented=True,
         algorithm_family="ML-KEM",
     ),
 
@@ -89,6 +94,7 @@ ALGORITHM_REGISTRY = {
         "pqc",
         "key_encapsulation",
         "liboqs",
+        implemented=True,
         algorithm_family="FrodoKEM",
     ),
 
@@ -106,6 +112,7 @@ ALGORITHM_REGISTRY = {
         "hybrid",
         "hybrid_key_establishment",
         "cryptography + liboqs",
+        implemented=True,
         components=("X25519", "ML-KEM-512"),
     ),
 
@@ -113,6 +120,7 @@ ALGORITHM_REGISTRY = {
         "hybrid",
         "hybrid_key_establishment",
         "cryptography + liboqs",
+        implemented=True,
         components=("X25519", "ML-KEM-1024"),
     ),
 
@@ -120,6 +128,7 @@ ALGORITHM_REGISTRY = {
         "hybrid",
         "hybrid_key_establishment",
         "cryptography + liboqs",
+        implemented=True,
         components=("ECDH-P256", "ML-KEM-768"),
     ),
 
@@ -127,6 +136,7 @@ ALGORITHM_REGISTRY = {
         "hybrid",
         "hybrid_key_establishment",
         "cryptography + liboqs",
+        implemented=True,
         components=("ECDH-P384", "ML-KEM-1024"),
     ),
 

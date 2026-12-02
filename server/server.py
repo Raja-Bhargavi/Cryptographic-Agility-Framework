@@ -1,4 +1,3 @@
-
 """TCP server for dynamic cryptographic negotiation and execution."""
 
 import base64
@@ -10,9 +9,10 @@ import socket
 
 from core.negotiation import negotiate
 from core.policy_engine import load_policy
-from providers.classical import server_respond as classical_server_respond
-from providers.pqc import PQCProvider
-from providers.hybrid import HybridProvider
+from pathlib import Path
+from core.provider_manager import get_provider
+from core.wire_codec import encode_share, decode_share
+from core.session_binding import bind_session_key
 from core.authentication import (
     load_psk,
     create_auth_tag,
@@ -38,13 +38,30 @@ def send_message(file, message):
 
 
 def receive_message(file):
-    """Receive one newline-delimited JSON message."""
-    line = file.readline()
+    """Receive one bounded JSON message."""
+
+    max_message_size = 262144
+
+    line = file.readline(max_message_size + 1)
 
     if not line:
-        raise ConnectionError("Client disconnected unexpectedly")
+        raise ConnectionError(
+            "Client disconnected unexpectedly"
+        )
 
-    return json.loads(line.decode("utf-8"))
+    if len(line) > max_message_size:
+        raise ValueError("Network message exceeds size limit")
+
+    if not line.endswith(b"\n"):
+        raise ValueError("Incomplete network message")
+
+    message = json.loads(line.decode("utf-8"))
+
+    if not isinstance(message, dict):
+        raise ValueError("Expected a JSON object")
+
+    return message
+
 
 def compute_transcript_hash(*messages):
     """Create a SHA-256 hash of the canonical negotiation transcript."""
@@ -57,8 +74,12 @@ def compute_transcript_hash(*messages):
 
     return hashlib.sha256(transcript).digest()
 
-def handle_request(request, server_capabilities, server_policy):
-    """Negotiate using independent client and server security policies."""
+def handle_request(
+    request,
+    server_capabilities,
+    server_policy,
+):
+    """Negotiate using independent security policies."""
 
     result = negotiate(
         request["client_capabilities"],
@@ -69,70 +90,30 @@ def handle_request(request, server_capabilities, server_policy):
 
     return {
         "server_capabilities": server_capabilities,
+        "server_policy": server_policy,
         **result,
     }
 
 
 def execute_server_operation(algorithm, client_message):
-    """Execute the server side of the selected cryptographic operation."""
+    """Execute the selected mechanism through its provider."""
 
-    if algorithm == "X25519":
-        client_public_key = decode_bytes(
-            client_message["client_public_key"]
-        )
+    provider = get_provider(algorithm)
 
-        server_public_key, session_key = classical_server_respond(
-            client_public_key
-        )
+    client_share = decode_share(
+        client_message["key_share"]
+    )
 
-        response = {
-            "server_public_key": encode_bytes(server_public_key)
-        }
+    server_share, session_key = provider.server_respond(
+        client_share
+    )
 
-    elif algorithm == "ML-KEM-768":
-        provider = PQCProvider("ML-KEM-768")
-
-        client_public_key = decode_bytes(
-            client_message["client_public_key"]
-        )
-
-        result = provider.server_respond(client_public_key)
-
-        session_key = result["shared_secret"]
-
-        response = {
-            "ciphertext": encode_bytes(result["ciphertext"])
-        }
-
-    elif algorithm == "HYBRID-X25519-MLKEM768":
-        provider = HybridProvider()
-
-        client_share = {
-            "mlkem_public_key": decode_bytes(
-                client_message["mlkem_public_key"]
-            ),
-            "x25519_public_key": decode_bytes(
-                client_message["x25519_public_key"]
-            ),
-        }
-
-        server_response, session_key = provider.server_respond(
-            client_share
-        )
-
-        response = {
-            "mlkem_ciphertext": encode_bytes(
-                server_response["mlkem_ciphertext"]
-            ),
-            "x25519_public_key": encode_bytes(
-                server_response["x25519_public_key"]
-            ),
-        }
-
-    else:
-        raise ValueError(f"Unsupported algorithm: {algorithm}")
+    response = {
+        "key_share": encode_share(server_share),
+    }
 
     return response, session_key
+
 
 
 def run_server_once(
@@ -145,10 +126,12 @@ def run_server_once(
 
     # Load the server's independent policy if one was not supplied.
     if server_policy is None:
+
+        project_root = Path(__file__).resolve().parents[1]
+
         server_policy = load_policy(
-            "config/server_crypto_policy.json"
+            project_root / "config" / "server_crypto_policy.json"
         )
-    """Accept one client, negotiate, execute and confirm key agreement."""
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
         server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -268,10 +251,35 @@ def run_server_once(
                 client_message = receive_message(file)
 
                 # 5. Execute the selected server-side operation.
-                server_response, session_key = execute_server_operation(
-                    selected,
-                    client_message,
-                )
+                try:
+
+                    server_response, session_key = (
+                        execute_server_operation(
+                            selected,
+                            client_message,
+                        )
+                    )
+
+                except (
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    RuntimeError,
+                ):
+
+                    failure = {
+                        **negotiation,
+                        "status": "FAILED",
+                        "execution": "FAILED",
+                        "security_event": "INVALID_KEY_EXCHANGE",
+                        "reason": (
+                            "Cryptographic operation rejected."
+                        ),
+                    }
+
+                    send_message(file, failure)
+
+                    return failure
 
                 # Create a fresh challenge for key confirmation.
                 nonce = secrets.token_bytes(32)
@@ -295,6 +303,14 @@ def run_server_once(
                     server_response_message,
                 )
 
+                session_key = bind_session_key(
+                    session_key,
+                    psk,
+                    client_nonce,
+                    server_nonce,
+                    transcript_hash,
+                )
+
                 # 8. Receive the client's key-confirmation proof.
                 finished = receive_message(file)
 
@@ -310,8 +326,8 @@ def run_server_once(
                     finished["proof"]
                 )
 
-                
-                
+
+
                 confirmed = hmac.compare_digest(
                     expected_proof,
                     received_proof,
@@ -330,6 +346,7 @@ def run_server_once(
 
                     return {
                         **negotiation,
+                        "status": "FAILED",
                         "execution": "SUCCESS",
                         "key_confirmation": "FAILED",
                     }
@@ -366,6 +383,7 @@ def run_server_once(
                 except (ConnectionError, OSError, KeyError, ValueError):
                     return {
                         **negotiation,
+                        "status": "FAILED",
                         "execution": "SUCCESS",
                         "key_confirmation": "FAILED",
                         "reason": "Client acknowledgement was not received or was invalid.",
@@ -398,16 +416,27 @@ def run_server_once(
 
                     return {
                         **negotiation,
+                        "status": "FAILED",
                         "execution": "SUCCESS",
                         "key_confirmation": "FAILED",
                     }
 
                 # Step 6: Both parties have completed key confirmation.
+                final_proof = hmac.new(
+                    session_key,
+                    b"server-ack:"
+                    + nonce
+                    + transcript_hash
+                    + received_ack,
+                    hashlib.sha256,
+                ).digest()
+
                 send_message(
                     file,
                     {
                         "status": "SUCCESS",
                         "key_confirmation": "SUCCESS",
+                        "final_proof": encode_bytes(final_proof),
                     },
                 )
 

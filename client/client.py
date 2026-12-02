@@ -1,4 +1,3 @@
-
 """TCP client for dynamic cryptographic negotiation and execution."""
 
 import base64
@@ -8,12 +7,10 @@ import json
 import socket
 import secrets
 
-from providers.classical import (
-    client_start as classical_client_start,
-    client_finish as classical_client_finish,
-)
-from providers.pqc import PQCProvider
-from providers.hybrid import HybridProvider
+from core.provider_manager import get_provider
+from core.wire_codec import encode_share, decode_share
+from core.policy_engine import validate_policy
+from core.session_binding import bind_session_key
 from core.authentication import (
     load_psk,
     create_auth_tag,
@@ -39,13 +36,29 @@ def send_message(file, message):
 
 
 def receive_message(file):
-    """Receive one newline-delimited JSON message."""
-    line = file.readline()
+    """Receive one bounded JSON message."""
+
+    max_message_size = 262144
+
+    line = file.readline(max_message_size + 1)
 
     if not line:
-        raise ConnectionError("Server disconnected unexpectedly")
+        raise ConnectionError(
+            "Server disconnected unexpectedly"
+        )
 
-    return json.loads(line.decode("utf-8"))
+    if len(line) > max_message_size:
+        raise ValueError("Network message exceeds size limit")
+
+    if not line.endswith(b"\n"):
+        raise ValueError("Incomplete network message")
+
+    message = json.loads(line.decode("utf-8"))
+
+    if not isinstance(message, dict):
+        raise ValueError("Expected a JSON object")
+
+    return message
 
 
 def compute_transcript_hash(*messages):
@@ -61,104 +74,63 @@ def compute_transcript_hash(*messages):
 
 
 def prepare_client_operation(algorithm):
-    """Prepare the client-side operation for the selected algorithm."""
+    """Prepare key material using the selected provider."""
 
-    if algorithm == "X25519":
-        public_key, private_key = classical_client_start()
+    provider = get_provider(algorithm)
 
-        client_message = {
-            "client_public_key": encode_bytes(public_key)
-        }
+    client_share, private_state = provider.client_start()
 
-        return client_message, private_key
-
-    elif algorithm == "ML-KEM-768":
-        provider = PQCProvider("ML-KEM-768")
-        state = provider.client_start()
+    try:
 
         client_message = {
-            "client_public_key": encode_bytes(state["public_key"])
+            "key_share": encode_share(client_share),
         }
 
-        return client_message, (provider, state["key_handle"])
+        return client_message, (provider, private_state)
 
-    elif algorithm == "HYBRID-X25519-MLKEM768":
-        provider = HybridProvider()
-        client_share, client_state = provider.client_start()
+    except Exception:
 
-        client_message = {
-            "mlkem_public_key": encode_bytes(
-                client_share["mlkem_public_key"]
-            ),
-            "x25519_public_key": encode_bytes(
-                client_share["x25519_public_key"]
-            ),
-        }
-
-        return client_message, (provider, client_state)
-
-    else:
-        raise ValueError(f"Unsupported algorithm: {algorithm}")
+        provider.cleanup(private_state)
+        raise
 
 
 def cleanup_client_state(algorithm, client_state):
-    """Release retained PQC private-key contexts when necessary."""
+    """Release provider-specific private-key resources."""
 
     if client_state is None:
         return
 
-    if algorithm == "ML-KEM-768":
-        provider, key_handle = client_state
-        provider.close_keypair(key_handle)
+    provider, private_state = client_state
 
-    elif algorithm == "HYBRID-X25519-MLKEM768":
-        provider, state = client_state
-        provider.pqc.close_keypair(state.pqc_key_handle)
+    provider.cleanup(private_state)
 
 
-def complete_client_operation(algorithm, server_response, client_state):
-    """Derive the client-side session key."""
+def complete_client_operation(
+    algorithm,
+    server_response,
+    client_state,
+):
+    """Complete key establishment using the selected provider."""
 
-    if algorithm == "X25519":
-        server_public_key = decode_bytes(
-            server_response["server_public_key"]
-        )
+    provider, private_state = client_state
 
-        return classical_client_finish(
-            client_state,
-            server_public_key,
-        )
+    if server_response.get("algorithm") != algorithm:
+        raise ValueError("Server response algorithm mismatch")
 
-    elif algorithm == "ML-KEM-768":
-        provider, key_handle = client_state
+    server_share = decode_share(
+        server_response["key_share"]
+    )
 
-        ciphertext = decode_bytes(
-            server_response["ciphertext"]
-        )
-
-        return provider.client_finish(ciphertext, key_handle)
-
-    elif algorithm == "HYBRID-X25519-MLKEM768":
-        provider, state = client_state
-
-        response = {
-            "mlkem_ciphertext": decode_bytes(
-                server_response["mlkem_ciphertext"]
-            ),
-            "x25519_public_key": decode_bytes(
-                server_response["x25519_public_key"]
-            ),
-        }
-
-        return provider.client_finish(response, state)
-
-    else:
-        raise ValueError(f"Unsupported algorithm: {algorithm}")
+    return provider.client_finish(
+        server_share,
+        private_state,
+    )
 
 
 def request_negotiation(host, port, capabilities, policy):
     """Negotiate, execute the selected operation and confirm the key."""
 
+    validate_policy(policy)
     psk = load_psk()
 
     client_nonce = secrets.token_bytes(32)
@@ -202,7 +174,7 @@ def request_negotiation(host, port, capabilities, policy):
                         "status": "FAILED",
                         "reason": "Invalid server nonce length.",
                     }
-            
+
                 auth_context = {
                     "hello": request,
                     "server_nonce": server_auth["server_nonce"],
@@ -243,6 +215,20 @@ def request_negotiation(host, port, capabilities, policy):
                     return negotiation
 
                 algorithm = negotiation["selected_algorithm"]
+                if (
+                    algorithm not in capabilities
+                    or algorithm not in policy["allowed"]
+                    or algorithm not in negotiation.get(
+                        "server_capabilities", []
+                    )
+                ):
+                    return {
+                        "status": "FAILED",
+                        "reason": (
+                            "Server selected an algorithm "
+                            "outside the permitted capabilities."
+                        ),
+                    }
 
                 # 3. Prepare the selected cryptographic operation.
                 client_message, client_state = prepare_client_operation(
@@ -273,8 +259,12 @@ def request_negotiation(host, port, capabilities, policy):
                     client_state,
                 )
 
-                # The provider's client_finish method releases its
-                # retained PQC private-key context.
+                # Release retained provider resources.
+                cleanup_client_state(
+                    algorithm,
+                    client_state,
+                )
+
                 client_state = None
 
                 # 7. Calculate the complete exchange transcript hash.
@@ -283,6 +273,14 @@ def request_negotiation(host, port, capabilities, policy):
                     negotiation,
                     client_message,
                     server_response,
+                )
+
+                session_key = bind_session_key(
+                    session_key,
+                    psk,
+                    client_nonce,
+                    server_nonce,
+                    transcript_hash,
                 )
 
                 # 8. Generate transcript-bound key confirmation.
@@ -337,7 +335,7 @@ def request_negotiation(host, port, capabilities, policy):
                     hashlib.sha256,
                 ).digest()
 
-                
+
                 server_confirmed = hmac.compare_digest(
                     expected_server_proof,
                     received_server_proof,
@@ -380,6 +378,42 @@ def request_negotiation(host, port, capabilities, policy):
                         "key_confirmation": "FAILED",
                         "status": "FAILED",
                         "reason": "Server rejected client acknowledgement.",
+                    }
+
+                expected_final_proof = hmac.new(
+                    session_key,
+                    b"server-ack:"
+                    + nonce
+                    + transcript_hash
+                    + client_ack,
+                    hashlib.sha256,
+                ).digest()
+
+                try:
+
+                    final_proof = decode_bytes(
+                        final_confirmation["final_proof"]
+                    )
+
+                    verified = hmac.compare_digest(
+                        expected_final_proof,
+                        final_proof,
+                    )
+
+                except (KeyError, ValueError, TypeError):
+
+                    verified = False
+
+                if not verified:
+
+                    return {
+                        **negotiation,
+                        "status": "FAILED",
+                        "execution": "SUCCESS",
+                        "key_confirmation": "FAILED",
+                        "reason": (
+                            "Final server authentication failed."
+                        ),
                     }
 
                 return {
