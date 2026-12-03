@@ -3,6 +3,7 @@
 from client.client import request_negotiation
 
 from core.response_engine import ResponseEngine
+from core.persistent_response_engine import PersistentResponseEngine
 
 from core.internal_detector import detect_internal_event
 
@@ -20,13 +21,12 @@ class ThreatAwareClient:
         capabilities,
         policy,
         log_path=DEFAULT_LOG_PATH,
+        *, store_path=None,
     ):
 
         self.capabilities = list(capabilities)
 
-        self.response_engine = ResponseEngine(
-            policy
-        )
+        self.response_engine = (ResponseEngine(policy) if store_path is None else PersistentResponseEngine(policy, store_path))
 
         self.current_algorithm = None
 
@@ -68,7 +68,7 @@ class ThreatAwareClient:
             .get_blocked_algorithms()
         )
 
-    def connect(self, host, port):
+    def connect(self, host, port, *, application_data=None, aeads=("AES-256-GCM", "CHACHA20-POLY1305")):
 
         policy = self.get_effective_policy()
 
@@ -124,6 +124,13 @@ class ThreatAwareClient:
 
             return result
 
+        options = {}
+        if application_data is not None:
+            permitted = [a for a in aeads if a not in blocked]
+            if not permitted:
+                return {"status": "REJECTED", "reason": "No permitted AEAD remains"}
+            options = {"application_data": application_data, "aeads": permitted}
+
         try:
 
             result = request_negotiation(
@@ -131,6 +138,7 @@ class ThreatAwareClient:
                 port,
                 capabilities,
                 policy,
+                **options,
             )
 
         except ConnectionRefusedError:
@@ -244,7 +252,7 @@ class ThreatAwareClient:
         }
 
         log_migration(
-            result,
+            {k: v for k, v in result.items() if k != "application_response"},
             self.log_path,
         )
 

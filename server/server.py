@@ -6,6 +6,7 @@ import hmac
 import json
 import secrets
 import socket
+from core.application_transport import choose_aead, validate_aeads, exchange_client, exchange_server
 
 from core.negotiation import negotiate
 from core.policy_engine import load_policy
@@ -121,6 +122,7 @@ def run_server_once(
     port,
     server_capabilities,
     server_policy=None,
+    *, application_handler=None, aeads=("AES-256-GCM", "CHACHA20-POLY1305"),
 ):
     """Accept one client, negotiate, execute and confirm key agreement."""
 
@@ -132,6 +134,9 @@ def run_server_once(
         server_policy = load_policy(
             project_root / "config" / "server_crypto_policy.json"
         )
+
+    if application_handler is not None:
+        aeads = validate_aeads(aeads)
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
         server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -239,6 +244,15 @@ def run_server_once(
                     server_capabilities,
                     server_policy,
                 )
+
+                if "application_aeads" in request:
+                    selected_aead = None
+                    if application_handler is not None:
+                        selected_aead = choose_aead(request["application_aeads"], aeads)
+                    if selected_aead is None:
+                        negotiation = {**negotiation, "status": "REJECTED", "selected_algorithm": None, "reason": "No mutually permitted application encryption"}
+                    else:
+                        negotiation.update(selected_aead=selected_aead, server_aeads=aeads)
 
                 send_message(file, negotiation)
 
@@ -440,8 +454,12 @@ def run_server_once(
                     },
                 )
 
+                application_result = {}
+                if "application_aeads" in request:
+                    application_result = exchange_server(file, send_message, receive_message, session_key, transcript_hash, selected_aead, application_handler)
                 return {
                     **negotiation,
                     "execution": "SUCCESS",
                     "key_confirmation": "SUCCESS",
+                    **application_result,
                 }

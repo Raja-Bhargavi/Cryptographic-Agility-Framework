@@ -146,12 +146,14 @@ ALGORITHM_REGISTRY = {
         "classical_symmetric",
         "authenticated_encryption",
         "cryptography",
+        implemented=True,
     ),
 
     "CHACHA20-POLY1305": mechanism(
         "classical_symmetric",
         "authenticated_encryption",
         "cryptography",
+        implemented=True,
     ),
 
     # Digital signatures

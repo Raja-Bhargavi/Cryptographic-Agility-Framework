@@ -3,6 +3,7 @@
 from server.server import run_server_once
 
 from core.response_engine import ResponseEngine
+from core.persistent_response_engine import PersistentResponseEngine
 
 from core.internal_detector import detect_internal_event
 
@@ -19,13 +20,12 @@ class ThreatAwareServer:
         capabilities,
         policy,
         log_path=DEFAULT_LOG_PATH,
+        *, store_path=None,
     ):
 
         self.capabilities = list(capabilities)
 
-        self.response_engine = ResponseEngine(
-            policy
-        )
+        self.response_engine = (ResponseEngine(policy) if store_path is None else PersistentResponseEngine(policy, store_path))
 
         self.log_path = log_path
 
@@ -65,7 +65,7 @@ class ThreatAwareServer:
             .get_blocked_algorithms()
         )
 
-    def serve_once(self, host, port):
+    def serve_once(self, host, port, *, application_handler=None, aeads=("AES-256-GCM", "CHACHA20-POLY1305")):
 
         policy = self.get_effective_policy()
 
@@ -99,6 +99,13 @@ class ThreatAwareServer:
                 ),
             }
 
+        options = {}
+        if application_handler is not None:
+            permitted = [a for a in aeads if a not in blocked]
+            if not permitted:
+                return {"status": "REJECTED", "reason": "No permitted AEAD remains"}
+            options = {"application_handler": application_handler, "aeads": permitted}
+
         try:
 
             result = run_server_once(
@@ -106,6 +113,7 @@ class ThreatAwareServer:
                 port,
                 capabilities,
                 policy,
+                **options,
             )
 
         except (ConnectionError, OSError):

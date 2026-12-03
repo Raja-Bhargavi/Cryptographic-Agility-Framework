@@ -6,6 +6,7 @@ import hmac
 import json
 import socket
 import secrets
+from core.application_transport import choose_aead, validate_aeads, exchange_client, exchange_server
 
 from core.provider_manager import get_provider
 from core.wire_codec import encode_share, decode_share
@@ -127,10 +128,14 @@ def complete_client_operation(
     )
 
 
-def request_negotiation(host, port, capabilities, policy):
+def request_negotiation(host, port, capabilities, policy, *, application_data=None, aeads=("AES-256-GCM", "CHACHA20-POLY1305")):
     """Negotiate, execute the selected operation and confirm the key."""
 
     validate_policy(policy)
+    if application_data is not None:
+        aeads = validate_aeads(aeads)
+        if not isinstance(application_data, bytes) or len(application_data) > 65536:
+            raise ValueError("Application data must be bytes of at most 65536 bytes")
     psk = load_psk()
 
     client_nonce = secrets.token_bytes(32)
@@ -140,6 +145,9 @@ def request_negotiation(host, port, capabilities, policy):
         "policy": policy,
         "client_nonce": encode_bytes(client_nonce),
     }
+
+    if application_data is not None:
+        request["application_aeads"] = aeads
 
     algorithm = None
     client_state = None
@@ -213,6 +221,11 @@ def request_negotiation(host, port, capabilities, policy):
 
                 if negotiation["status"] != "SUCCESS":
                     return negotiation
+
+                if application_data is not None:
+                    selected_aead = negotiation.get("selected_aead")
+                    if selected_aead != choose_aead(aeads, negotiation.get("server_aeads", [])) or selected_aead is None:
+                        return {"status": "FAILED", "reason": "Invalid application encryption selection"}
 
                 algorithm = negotiation["selected_algorithm"]
                 if (
@@ -416,6 +429,10 @@ def request_negotiation(host, port, capabilities, policy):
                         ),
                     }
 
+                application_result = {}
+                if application_data is not None:
+                    application_result = exchange_client(file, send_message, receive_message, session_key, transcript_hash, selected_aead, application_data)
+
                 return {
                     **negotiation,
                     "execution": "SUCCESS",
@@ -423,6 +440,7 @@ def request_negotiation(host, port, capabilities, policy):
                     "status": "SUCCESS",
                     "key_length": len(session_key),
                     "algorithm": algorithm,
+                    **application_result,
                 }
 
 
