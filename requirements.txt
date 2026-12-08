@@ -1,2 +1,5 @@
+
 cryptography>=44.0.0
 pytest>=8.0.0
+liboqs-python==0.16.0.2
+
