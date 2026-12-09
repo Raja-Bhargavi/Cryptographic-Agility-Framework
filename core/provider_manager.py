@@ -1,20 +1,62 @@
 """Centralized provider selection and execution."""
 
+import importlib
+
+from core.provider_errors import ProviderUnavailableError
+
+
 from core.algorithm_registry import (
     get_algorithm,
     list_key_establishment_algorithms,
 )
 
-from providers.classical_provider import ClassicalProvider
-from providers.pqc_adapter import PQCAdapter
-from providers.hybrid_provider import ConfigurableHybridProvider
 
 
 PROVIDER_FACTORIES = {
-    "classical": ClassicalProvider,
-    "pqc": PQCAdapter,
-    "hybrid": ConfigurableHybridProvider,
+
+    "classical": (
+        "providers.classical_provider",
+        "ClassicalProvider",
+    ),
+
+    "pqc": (
+        "providers.pqc_adapter",
+        "PQCAdapter",
+    ),
+
+    "hybrid": (
+        "providers.hybrid_provider",
+        "ConfigurableHybridProvider",
+    ),
 }
+
+def initialize_provider(specification, algorithm):
+    """Load and initialize a provider on demand."""
+
+    module_name, class_name = specification
+
+    try:
+
+        module = importlib.import_module(module_name)
+
+        factory = getattr(module, class_name)
+
+        return factory(algorithm)
+
+    except ProviderUnavailableError as exc:
+
+        raise ProviderUnavailableError(
+            algorithm,
+            exc.reason,
+        ) from exc
+
+    except (ImportError, OSError, SystemExit) as exc:
+
+        raise ProviderUnavailableError(
+            algorithm,
+            f"Provider initialization failed: "
+            f"{type(exc).__name__}",
+        ) from exc
 
 
 def get_provider(algorithm):
@@ -45,7 +87,7 @@ def get_provider(algorithm):
             f"No provider available for {algorithm}"
         )
 
-    return factory(algorithm)
+    return initialize_provider(factory, algorithm)
 
 
 def available_algorithms():
