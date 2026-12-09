@@ -20,6 +20,8 @@ from core.authentication import (
     verify_auth_tag,
 )
 
+from core.provider_health import filter_runtime_capabilities
+
 
 def encode_bytes(value):
     """Convert binary data into JSON-compatible Base64 text."""
@@ -135,6 +137,9 @@ def run_server_once(
             project_root / "config" / "server_crypto_policy.json"
         )
 
+    server_capabilities = filter_runtime_capabilities(
+        server_capabilities
+    )
     if application_handler is not None:
         aeads = validate_aeads(aeads)
 

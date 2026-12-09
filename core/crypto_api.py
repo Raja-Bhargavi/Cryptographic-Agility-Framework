@@ -12,18 +12,34 @@ import hmac
 
 from core.provider_manager import get_provider
 
+from core.provider_health import (
+    inspect_algorithm,
+    provider_health_report,
+    filter_runtime_capabilities,
+)
+
+from core.provider_errors import ProviderUnavailableError
+
 
 class CryptoAPI:
     """Stable interface between applications and crypto providers."""
 
     def __init__(self):
-        # Providers are initialized only when required.
+        
         self._pqc_providers = {}
-        self._hybrid_provider = HybridProvider()
+        self._hybrid_provider = None
 
     # -------------------------------------------------
     # 1. Algorithm negotiation
     # -------------------------------------------------
+
+    def _get_hybrid_provider(self):
+
+        if self._hybrid_provider is None:
+
+            self._hybrid_provider = HybridProvider()
+
+        return self._hybrid_provider
 
     def negotiate(
         self,
@@ -33,9 +49,17 @@ class CryptoAPI:
         server_policy=None,
     ):
 
+        client_available = self.get_runtime_capabilities(
+            client_capabilities
+        )
+
+        server_available = self.get_runtime_capabilities(
+            server_capabilities
+        )
+
         return negotiate(
-            client_capabilities,
-            server_capabilities,
+            client_available,
+            server_available,
             policy,
             server_policy,
         )
@@ -138,18 +162,33 @@ class CryptoAPI:
 
     
     def is_hybrid_supported(self):
-        return self._hybrid_provider.is_implemented(
-        "HYBRID-X25519-MLKEM768"
-    )
+
+        health = inspect_algorithm(
+            "HYBRID-X25519-MLKEM768"
+        )
+
+        return health["available"]
+
 
     def start_hybrid_exchange(self):
-        return self._hybrid_provider.client_start()
+
+        return self._get_hybrid_provider().client_start()
+
 
     def respond_to_hybrid_exchange(self, client_share):
-        return self._hybrid_provider.server_respond(client_share)
 
-    def finish_hybrid_exchange(self, server_response, client_state):
-        return self._hybrid_provider.client_finish(
+        return self._get_hybrid_provider().server_respond(
+            client_share
+        )
+
+
+    def finish_hybrid_exchange(
+        self,
+        server_response,
+        client_state,
+    ):
+
+        return self._get_hybrid_provider().client_finish(
             server_response,
             client_state,
         )
@@ -243,3 +282,33 @@ class CryptoAPI:
             if client_provider is not None:
                 if client_state is not None:
                     client_provider.cleanup(client_state)
+
+    def get_provider_health(
+        self,
+        algorithms=None,
+        *,
+        self_test=False,
+    ):
+
+        return provider_health_report(
+            algorithms,
+            self_test=self_test,
+        )
+
+
+    def get_available_algorithms(self):
+
+        report = self.get_provider_health()
+
+        return [
+            algorithm
+            for algorithm, health in report.items()
+            if health["available"]
+        ]
+
+
+    def get_runtime_capabilities(self, capabilities):
+
+        return filter_runtime_capabilities(
+            capabilities
+        )

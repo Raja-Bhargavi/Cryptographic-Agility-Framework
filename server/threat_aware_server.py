@@ -12,6 +12,7 @@ from core.security_audit import (
     DEFAULT_LOG_PATH,
 )
 
+from core.provider_health import provider_health_report
 
 class ThreatAwareServer:
 
@@ -63,6 +64,13 @@ class ThreatAwareServer:
         return (
             self.response_engine
             .get_blocked_algorithms()
+        )
+
+    def get_runtime_health(self, *, self_test=False):
+
+        return provider_health_report(
+            self.capabilities,
+            self_test=self_test,
         )
 
     def serve_once(self, host, port, *, application_handler=None, aeads=("AES-256-GCM", "CHACHA20-POLY1305")):

@@ -18,6 +18,8 @@ from core.authentication import (
     verify_auth_tag,
 )
 
+from core.provider_health import filter_runtime_capabilities
+
 
 def encode_bytes(value):
     """Convert binary data into JSON-compatible Base64 text."""
@@ -132,6 +134,10 @@ def request_negotiation(host, port, capabilities, policy, *, application_data=No
     """Negotiate, execute the selected operation and confirm the key."""
 
     validate_policy(policy)
+
+    capabilities = filter_runtime_capabilities(
+        capabilities
+    )
     if application_data is not None:
         aeads = validate_aeads(aeads)
         if not isinstance(application_data, bytes) or len(application_data) > 65536:
