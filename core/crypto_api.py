@@ -25,7 +25,7 @@ class CryptoAPI:
     """Stable interface between applications and crypto providers."""
 
     def __init__(self):
-        
+
         self._pqc_providers = {}
         self._hybrid_provider = None
 
