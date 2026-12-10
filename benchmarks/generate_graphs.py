@@ -233,6 +233,162 @@ def symmetric_throughput():
             f"04_aead_{operation}",
         )
 
+def tcp_handshake_latency():
+
+    data = pd.read_csv(
+        SUMMARY_DIR / "tcp_summary.csv"
+    )
+
+    data = data.sort_values(
+        "median_ms"
+    )
+
+    fig, ax = plt.subplots(
+        figsize=(11, 7)
+    )
+
+    ax.barh(
+        data["algorithm"],
+        data["median_ms"],
+        label="Median",
+    )
+
+    ax.scatter(
+        data["p95_ms"],
+        data["algorithm"],
+        marker="D",
+        label="95th percentile",
+    )
+
+    ax.set_xlabel(
+        "Authenticated TCP handshake latency (ms)"
+    )
+
+    ax.set_title(
+        "End-to-End Cryptographic Handshake Performance"
+    )
+
+    ax.grid(
+        axis="x",
+        alpha=0.25,
+    )
+
+    ax.legend()
+
+    save_figure(
+        fig,
+        "05_tcp_handshake_latency",
+    )
+
+
+def network_communication_overhead():
+
+    data = pd.read_csv(
+        SUMMARY_DIR / "network_overhead_summary.csv"
+    )
+
+    data = data.sort_values(
+        "mean_total_protocol_bytes"
+    )
+
+    fig, ax = plt.subplots(
+        figsize=(11, 7)
+    )
+
+    ax.barh(
+        data["algorithm"],
+        data["mean_client_to_server_bytes"],
+        label="Client to server",
+    )
+
+    ax.barh(
+        data["algorithm"],
+        data["mean_server_to_client_bytes"],
+        left=data["mean_client_to_server_bytes"],
+        label="Server to client",
+    )
+
+    ax.set_xlabel(
+        "Serialized protocol data (bytes)"
+    )
+
+    ax.set_title(
+        "Authenticated Handshake Communication Overhead"
+    )
+
+    ax.legend()
+
+    save_figure(
+        fig,
+        "06_network_communication_overhead",
+    )
+
+
+def raw_vs_serialized_material():
+
+    raw = pd.read_csv(
+        RAW_DIR / "key_material_sizes.csv"
+    )
+
+    raw = raw.groupby(
+        "algorithm",
+        as_index=False,
+    )["total_material_bytes"].mean()
+
+    network = pd.read_csv(
+        SUMMARY_DIR / "network_overhead_summary.csv"
+    )
+
+    data = raw.merge(
+        network,
+        on="algorithm",
+    )
+
+    data = data.sort_values(
+        "mean_total_protocol_bytes"
+    )
+
+    positions = list(
+        range(len(data))
+    )
+
+    fig, ax = plt.subplots(
+        figsize=(12, 8)
+    )
+
+    ax.barh(
+        [position - 0.2 for position in positions],
+        data["total_material_bytes"],
+        height=0.4,
+        label="Raw key-establishment material",
+    )
+
+    ax.barh(
+        [position + 0.2 for position in positions],
+        data["mean_total_protocol_bytes"],
+        height=0.4,
+        label="Complete serialized handshake",
+    )
+
+    ax.set_yticks(
+        positions,
+        data["algorithm"],
+    )
+
+    ax.set_xlabel(
+        "Data size (bytes)"
+    )
+
+    ax.set_title(
+        "Cryptographic Material vs Protocol Communication"
+    )
+
+    ax.legend()
+
+    save_figure(
+        fig,
+        "07_raw_vs_serialized_material",
+    )
 
 def main():
 
@@ -246,8 +402,14 @@ def main():
 
     symmetric_throughput()
 
+    tcp_handshake_latency()
+
+    network_communication_overhead()
+
+    raw_vs_serialized_material()
+
     print(
-        "\nAll preliminary figures generated."
+        "\nAll research figures generated."
     )
 
 
