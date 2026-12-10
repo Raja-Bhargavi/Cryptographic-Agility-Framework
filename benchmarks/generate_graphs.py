@@ -565,6 +565,121 @@ def migration_correctness():
         "11_migration_correctness",
     )
 
+def interleaved_provider_latency():
+
+    data = pd.read_csv(
+        SUMMARY_DIR / "interleaved_provider_summary.csv"
+    )
+
+    data = data.sort_values(
+        "median_ms"
+    )
+
+    fig, ax = plt.subplots(
+        figsize=(12, 8)
+    )
+
+    ax.barh(
+        data["algorithm"],
+        data["median_ms"],
+        label="Median",
+    )
+
+    ax.scatter(
+        data["p95_ms"],
+        data["algorithm"],
+        marker="D",
+        label="P95",
+    )
+
+    ax.set_xlabel(
+        "Key-establishment latency (ms)"
+    )
+
+    ax.set_title(
+        "Randomized Interleaved Provider Evaluation"
+    )
+
+    ax.grid(
+        axis="x",
+        alpha=0.25,
+    )
+
+    ax.legend()
+
+    save_figure(
+        fig,
+        "12_interleaved_provider_latency",
+    )
+
+
+def provider_method_comparison():
+
+    original = pd.read_csv(
+        SUMMARY_DIR / "provider_summary.csv"
+    )
+
+    original = original[
+        original["operation"] == "key_establishment"
+    ][["algorithm", "median_ms"]]
+
+    original = original.rename(
+        columns={
+            "median_ms": "Sequential"
+        }
+    )
+
+    interleaved = pd.read_csv(
+        SUMMARY_DIR / "interleaved_provider_summary.csv"
+    )[["algorithm", "median_ms"]]
+
+    interleaved = interleaved.rename(
+        columns={
+            "median_ms": "Interleaved"
+        }
+    )
+
+    data = original.merge(
+        interleaved,
+        on="algorithm",
+        validate="one_to_one",
+    )
+
+    data = data.set_index(
+        "algorithm"
+    )
+
+    data = data.sort_values(
+        "Interleaved"
+    )
+
+    fig, ax = plt.subplots(
+        figsize=(12, 8)
+    )
+
+    data.plot(
+        kind="barh",
+        ax=ax,
+    )
+
+    ax.set_xlabel(
+        "Median key-establishment latency (ms)"
+    )
+
+    ax.set_title(
+        "Sequential vs Randomized Interleaved Measurements"
+    )
+
+    ax.grid(
+        axis="x",
+        alpha=0.25,
+    )
+
+    save_figure(
+        fig,
+        "13_provider_method_comparison",
+    )
+
 def main():
 
     prepare_directories()
@@ -590,6 +705,10 @@ def main():
     migration_latency()
 
     migration_correctness()
+
+    interleaved_provider_latency()
+
+    provider_method_comparison()
 
     print(
         "\nAll research figures generated."
