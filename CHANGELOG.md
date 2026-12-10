@@ -1,6 +1,20 @@
 :::writing{variant="document" id="72485"}
 # Changelog
 
+:::writing{variant="document" id="83722"}
+## Version 1.0.1 — Research Prototype Finalization
+
+- Finalized repository ignore rules.
+- Removed generated negotiation audit logs from Git tracking.
+- Preserved local audit records for experimental inspection.
+- Updated README documentation with final assessment results.
+- Recorded final migration latency statistics.
+- Documented benchmark source commit and experimental provenance.
+- Preserved the existing version 1.0.0 research prototype release.
+
+No new cryptographic mechanisms are introduced in this release.
+:::
+
 ## Version 1.0.0 — Research Prototype
 
 ### Cryptographic framework

@@ -250,7 +250,7 @@ Open http://127.0.0.1:8501 in a browser.
 python -m pytest -q
 ```
 
-The v0.9.0 benchmark evaluation checkpoint passed 332 automated regression tests.
+The v0.9.0 benchmark evaluation checkpoint passed 345 automated regression tests.
 
 ## 11. Experimental evaluation
 

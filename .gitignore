@@ -1,7 +1,9 @@
+
 # Python generated files
 __pycache__/
 *.pyc
 *.pyo
+*.pyd
 
 # Virtual environments
 .venv/
@@ -18,8 +20,7 @@ htmlcov/
 !.env.example
 
 # Generated security logs
-logs/*.json
-logs/*.jsonl
+/logs/
 
 # Runtime security state
 state/
@@ -27,6 +28,25 @@ state/
 *.sqlite3-wal
 *.sqlite3-shm
 *.sqlite3-journal
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
 
 # Generated experimental datasets and figures
 /results/
+
+# Private keys and sensitive cryptographic files
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Editor and operating system files
+.vscode/
+.DS_Store
+Thumbs.db
