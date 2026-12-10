@@ -390,6 +390,181 @@ def raw_vs_serialized_material():
         "07_raw_vs_serialized_material",
     )
 
+def application_latency():
+
+    data = pd.read_csv(
+        SUMMARY_DIR / "application_summary.csv"
+    )
+
+    for aead, group in data.groupby("aead"):
+
+        pivot = group.pivot(
+            index="application",
+            columns="algorithm",
+            values="median_ms",
+        )
+
+        fig, ax = plt.subplots(
+            figsize=(11, 6)
+        )
+
+        pivot.plot(
+            kind="bar",
+            ax=ax,
+        )
+
+        ax.set_ylabel(
+            "Median request-response latency (ms)"
+        )
+
+        ax.set_xlabel("Application")
+
+        ax.set_title(
+            f"Application Performance — {aead}"
+        )
+
+        ax.tick_params(
+            axis="x",
+            rotation=0,
+        )
+
+        ax.legend(
+            title="Key establishment"
+        )
+
+        ax.grid(
+            axis="y",
+            alpha=0.25,
+        )
+
+        save_figure(
+            fig,
+            f"08_application_{aead.lower()}",
+        )
+
+
+def threat_response_latency():
+
+    data = pd.read_csv(
+        SUMMARY_DIR / "migration_summary.csv"
+    )
+
+    data = data[
+        data["operation"] == "threat_response_ms"
+    ]
+
+    fig, ax = plt.subplots(
+        figsize=(10, 5)
+    )
+
+    ax.barh(
+        data["scenario"],
+        data["median_ms"],
+        label="Median",
+    )
+
+    ax.scatter(
+        data["p95_ms"],
+        data["scenario"],
+        marker="D",
+        label="P95",
+    )
+
+    ax.set_xlabel(
+        "Threat response latency (ms)"
+    )
+
+    ax.set_title(
+        "Advisory Processing and Policy Adaptation"
+    )
+
+    ax.legend()
+
+    save_figure(
+        fig,
+        "09_threat_response_latency",
+    )
+
+
+def migration_latency():
+
+    data = pd.read_csv(
+        SUMMARY_DIR / "migration_summary.csv"
+    )
+
+    data = data[
+        data["operation"] == "combined_ms"
+    ]
+
+    fig, ax = plt.subplots(
+        figsize=(11, 6)
+    )
+
+    ax.barh(
+        data["scenario"],
+        data["median_ms"],
+        label="Median",
+    )
+
+    ax.scatter(
+        data["p95_ms"],
+        data["scenario"],
+        marker="D",
+        label="P95",
+    )
+
+    ax.set_xlabel(
+        "Combined response and reconnect time (ms)"
+    )
+
+    ax.set_title(
+        "Cryptographic Migration and Failure Handling"
+    )
+
+    ax.legend()
+
+    save_figure(
+        fig,
+        "10_migration_latency",
+    )
+
+
+def migration_correctness():
+
+    data = pd.read_csv(
+        SUMMARY_DIR / "migration_outcomes.csv"
+    )
+
+    data["correctness_percent"] = (
+        data["correct_outcomes"]
+        / data["iterations"]
+        * 100
+    )
+
+    fig, ax = plt.subplots(
+        figsize=(11, 6)
+    )
+
+    ax.barh(
+        data["scenario"],
+        data["correctness_percent"],
+    )
+
+    ax.set_xlim(0, 105)
+
+    ax.set_xlabel(
+        "Expected outcome achieved (%)"
+    )
+
+    ax.set_title(
+        "Migration and Policy Enforcement Correctness"
+    )
+
+    save_figure(
+        fig,
+        "11_migration_correctness",
+    )
+
 def main():
 
     prepare_directories()
@@ -407,6 +582,14 @@ def main():
     network_communication_overhead()
 
     raw_vs_serialized_material()
+
+    application_latency()
+
+    threat_response_latency()
+
+    migration_latency()
+
+    migration_correctness()
 
     print(
         "\nAll research figures generated."
